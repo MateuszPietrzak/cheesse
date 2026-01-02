@@ -1,6 +1,7 @@
 package pages
 
 import "database/sql"
+import "fmt"
 
 type GameOverview struct {
 	Id int
@@ -39,13 +40,18 @@ templ HomeLoggedIn(name string, games []GameOverview) {
 			<form action="/api/game" method="POST">
 				<input type="submit" value="Create"/>
 			</form>
+			<h2>Join Game</h2>
+			<form action="/api/join_game" method="POST">
+				<input type="number" id="id" name="id"/>
+				<input type="submit" value="Join"/>
+			</form>
 			<h2>Active Games</h2>
 			<ul>
 			for _, g := range games {
 				if g.WhitePlayerName.Valid && g.BlackPlayerName.Valid {
-					<li>white: {g.WhitePlayerName.String}, black: {g.BlackPlayerName.String}</li>
+					<li>white: {g.WhitePlayerName.String}, black: {g.BlackPlayerName.String}. <a href={fmt.Sprintf("/game/%d", g.Id)}>Link</a></li>
 				} else {
-					<li>Game created. Id: {g.Id}</li>
+					<li>Game created. Id: {g.Id}. <a href={fmt.Sprintf("/game/%d", g.Id)}>Link</a></li>
 				}
 			}
 			</ul>

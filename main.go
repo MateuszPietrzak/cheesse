@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 
 	"github.com/MateuszPietrzak/cheesse/templates/pages"
 	"github.com/a-h/templ"
@@ -94,19 +95,13 @@ func (a *App) newGame(w http.ResponseWriter, req *http.Request) {
 	playerName := claims["name"].(string)
 	playerId := claims["id"].(string)
 
-	tx, err := a.DB.Begin()
+	stmt, err := a.DB.Prepare("INSERT INTO game(white_player, white_player_name) VALUES(?, ?);")
 	if err != nil {
 		log.Fatal(err)
 	}
-	stmt, err := tx.Prepare("INSERT INTO game(white_player, white_player_name) VALUES(?, ?);")
 	defer stmt.Close()
 
 	res, err := stmt.Exec(playerId, playerName)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	err = tx.Commit()
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -118,6 +113,86 @@ func (a *App) newGame(w http.ResponseWriter, req *http.Request) {
 
 	gamePath := fmt.Sprintf("/game/%d", gameId)
 
+	http.Redirect(w, req, gamePath, http.StatusSeeOther)
+}
+
+func (a *App) joinGame(w http.ResponseWriter, req *http.Request) {
+	if err := req.ParseForm(); err != nil {
+		http.Error(w, "bad request", 400)
+		return
+	}
+
+	var token string
+	if c, err := req.Cookie("auth"); err == nil {
+		token = c.Value
+	}
+
+	if len(token) == 0 {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	claims, _ := a.getClaims(token)
+	playerName := claims["name"].(string)
+	playerId := claims["id"].(string)
+
+	fmt.Println(playerId, playerName)
+
+	gameId, err := strconv.Atoi(req.FormValue("id"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	stmt, err := a.DB.Prepare("SELECT white_player FROM game WHERE id = ?;")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	rows, err := stmt.Query(gameId)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if !rows.Next() {
+		fmt.Println("Game not found!")
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	var otherPlayer sql.NullString
+	err = rows.Scan(&otherPlayer)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	if !otherPlayer.Valid {
+		fmt.Println("Invalid game - no other player!")
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	if otherPlayer.String == playerId {
+		fmt.Println("Invalid game - cannot join own game!")
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	fmt.Println(otherPlayer.String)
+	rows.Close()
+	stmt.Close()
+
+	updateStmt, err := a.DB.Prepare("UPDATE game SET black_player = ?, black_player_name = ? WHERE id = ?")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer updateStmt.Close()
+
+	_, err = updateStmt.Exec(playerId, playerName, gameId)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	gamePath := fmt.Sprintf("/game/%d", gameId)
 	http.Redirect(w, req, gamePath, http.StatusSeeOther)
 }
 
@@ -137,12 +212,7 @@ func (a *App) home(w http.ResponseWriter, req *http.Request) {
 	playerName := claims["name"].(string)
 	playerId := claims["id"].(string)
 
-	tx, err := a.DB.Begin()
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	stmt, err := tx.Prepare("SELECT id, white_player_name, black_player_name FROM game WHERE white_player = ? OR black_player = ?;")
+	stmt, err := a.DB.Prepare("SELECT id, white_player_name, black_player_name FROM game WHERE white_player = ? OR black_player = ?;")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -161,11 +231,6 @@ func (a *App) home(w http.ResponseWriter, req *http.Request) {
 			log.Fatal(err)
 		}
 		games = append(games, g)
-	}
-
-	err = tx.Commit()
-	if err != nil {
-		log.Fatal(err)
 	}
 
 	page := pages.HomeLoggedIn(playerName, games)
@@ -235,6 +300,7 @@ CREATE TABLE IF NOT EXISTS "move" (
 	http.HandleFunc("POST /api/register", app.register)
 	http.HandleFunc("POST /api/logout", app.logOut)
 	http.HandleFunc("POST /api/game", app.newGame)
+	http.HandleFunc("POST /api/join_game", app.joinGame)
 
 	socketPath := os.Getenv("UNIX_SOCKET")
 	useSocket := socketPath != ""
