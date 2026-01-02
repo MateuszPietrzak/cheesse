@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -78,23 +79,96 @@ func (a *App) logOut(w http.ResponseWriter, req *http.Request) {
 	http.Redirect(w, req, "/", http.StatusSeeOther)
 }
 
+func (a *App) newGame(w http.ResponseWriter, req *http.Request) {
+	var token string
+	if c, err := req.Cookie("auth"); err == nil {
+		token = c.Value
+	}
+
+	if len(token) == 0 {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	claims, _ := a.getClaims(token)
+	playerName := claims["name"].(string)
+	playerId := claims["id"].(string)
+
+	tx, err := a.DB.Begin()
+	if err != nil {
+		log.Fatal(err)
+	}
+	stmt, err := tx.Prepare("INSERT INTO game(white_player, white_player_name) VALUES(?, ?);")
+	defer stmt.Close()
+
+	res, err := stmt.Exec(playerId, playerName)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	gameId, err := res.LastInsertId()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	gamePath := fmt.Sprintf("/game/%d", gameId)
+
+	http.Redirect(w, req, gamePath, http.StatusSeeOther)
+}
+
 func (a *App) home(w http.ResponseWriter, req *http.Request) {
 	var token string
 	if c, err := req.Cookie("auth"); err == nil {
 		token = c.Value
 	}
 
-	var page templ.Component
-
 	if len(token) == 0 {
-		page = pages.HomeLoggedOut()
-	} else {
-		claims, _ := a.getClaims(token)
+		page := pages.HomeLoggedOut()
 
-		page = pages.HomeLoggedIn(claims["name"].(string))
+		templ.Handler(page).ServeHTTP(w, req)
+		return
+	}
+	claims, _ := a.getClaims(token)
+	playerName := claims["name"].(string)
+	playerId := claims["id"].(string)
+
+	tx, err := a.DB.Begin()
+	if err != nil {
+		log.Fatal(err)
 	}
 
-	fmt.Println(token)
+	stmt, err := tx.Prepare("SELECT id, white_player_name, black_player_name FROM game WHERE white_player = ? OR black_player = ?;")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer stmt.Close()
+
+	rows, err := stmt.Query(playerId, playerId)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer rows.Close()
+
+	var games []pages.GameOverview
+	for rows.Next() {
+		var g pages.GameOverview
+		if err := rows.Scan(&g.Id, &g.WhitePlayerName, &g.BlackPlayerName); err != nil {
+			log.Fatal(err)
+		}
+		games = append(games, g)
+	}
+
+	err = tx.Commit()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	page := pages.HomeLoggedIn(playerName, games)
 
 	templ.Handler(page).ServeHTTP(w, req)
 }
@@ -124,21 +198,29 @@ func main() {
 	defer db.Close()
 
 	_, err = db.Exec(`
-		CREATE TABLE IF NOT EXISTS "game" (
-			"id"	INTEGER NOT NULL,
-			"white_player"	TEXT NOT NULL,
-			"black_player"	TEXT NOT NULL,
-			PRIMARY KEY("id")
-		);
-		CREATE TABLE IF NOT EXISTS "move" (
-			"game"	INTEGER NOT NULL,
-			"move"	INTEGER NOT NULL,
-			"piece"	INTEGER NOT NULL,
-			"destination"	INTEGER NOT NULL,
-			PRIMARY KEY("game"),
-			FOREIGN KEY("game") REFERENCES "game"("white_player")
-		);
+
+CREATE TABLE IF NOT EXISTS "game" (
+	"id"	INTEGER NOT NULL,
+	"white_player"	TEXT,
+	"black_player"	TEXT,
+	"white_player_name"	TEXT,
+	"black_player_name"	TEXT,
+	PRIMARY KEY("id" AUTOINCREMENT)
+);
+CREATE TABLE IF NOT EXISTS "move" (
+	"game"	INTEGER NOT NULL,
+	"move"	INTEGER NOT NULL,
+	"piece"	INTEGER NOT NULL,
+	"destination"	INTEGER NOT NULL,
+	PRIMARY KEY("game"),
+	FOREIGN KEY("game") REFERENCES "game"("id") ON DELETE CASCADE
+);
+
 	`)
+
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	jwt_secret := os.Getenv("JWT_SECRET")
 	fmt.Println("jwt token:", jwt_secret)
@@ -152,6 +234,7 @@ func main() {
 	http.HandleFunc("GET /game/{id}", app.game)
 	http.HandleFunc("POST /api/register", app.register)
 	http.HandleFunc("POST /api/logout", app.logOut)
+	http.HandleFunc("POST /api/game", app.newGame)
 
 	socketPath := os.Getenv("UNIX_SOCKET")
 	useSocket := socketPath != ""

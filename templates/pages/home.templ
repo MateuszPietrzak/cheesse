@@ -1,5 +1,13 @@
 package pages
 
+import "database/sql"
+
+type GameOverview struct {
+	Id int
+    WhitePlayerName sql.NullString
+    BlackPlayerName sql.NullString
+}
+
 templ HomeLoggedOut() {
 	<!DOCTYPE html>
 	<html>
@@ -16,7 +24,7 @@ templ HomeLoggedOut() {
 }
 
 
-templ HomeLoggedIn(name string) {
+templ HomeLoggedIn(name string, games []GameOverview) {
 	<!DOCTYPE html>
 	<html>
 		<head>
@@ -27,7 +35,20 @@ templ HomeLoggedIn(name string) {
 			<form action="/api/logout" method="POST">
 				<input type="submit" value="Log out"/>
 			</form>
-
+			<h2>New Game</h2>
+			<form action="/api/game" method="POST">
+				<input type="submit" value="Create"/>
+			</form>
+			<h2>Active Games</h2>
+			<ul>
+			for _, g := range games {
+				if g.WhitePlayerName.Valid && g.BlackPlayerName.Valid {
+					<li>white: {g.WhitePlayerName.String}, black: {g.BlackPlayerName.String}</li>
+				} else {
+					<li>Game created. Id: {g.Id}</li>
+				}
+			}
+			</ul>
 		</body>
 	</html>
 }
