@@ -9,11 +9,11 @@ import (
 	"os"
 	"strconv"
 
+	database "github.com/MateuszPietrzak/cheesse/db"
 	"github.com/MateuszPietrzak/cheesse/templates/pages"
 	"github.com/a-h/templ"
 	"github.com/golang-jwt/jwt/v5"
 	_ "github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -23,20 +23,38 @@ type App struct {
 	JwtSecret string
 }
 
-func (a *App) getClaims(tokenString string) (jwt.MapClaims, error) {
+type Claims struct {
+	Id   int64
+	Name string
+}
+
+func (a *App) getClaims(tokenString string) (Claims, error) {
+	var claimsStruct Claims
+
 	token, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {
 		return []byte(a.JwtSecret), nil
 	})
 	if err != nil || !token.Valid {
-		return nil, err
+		return claimsStruct, err
 	}
 
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return nil, err
+		return claimsStruct, err
 	}
 
-	return claims, nil
+	playerIdStr := claims["id"].(string)
+	playerName := claims["name"].(string)
+
+	playerId, err := strconv.Atoi(playerIdStr)
+	if err != nil {
+		return claimsStruct, err
+	}
+
+	claimsStruct.Id = int64(playerId)
+	claimsStruct.Name = playerName
+
+	return claimsStruct, nil
 }
 
 func (a *App) register(w http.ResponseWriter, req *http.Request) {
@@ -45,13 +63,15 @@ func (a *App) register(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	id := uuid.NewString()
 	name := req.FormValue("name")
 
-	fmt.Println(id, name)
+	playerId, err := database.InsertPlayer(a.DB, name)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	claims := jwt.MapClaims{
-		"id":   id,
+		"id":   strconv.Itoa(int(playerId)),
 		"name": name,
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -91,22 +111,13 @@ func (a *App) newGame(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	claims, _ := a.getClaims(token)
-	playerName := claims["name"].(string)
-	playerId := claims["id"].(string)
-
-	stmt, err := a.DB.Prepare("INSERT INTO game(white_player, white_player_name) VALUES(?, ?);")
+	claims, err := a.getClaims(token)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer stmt.Close()
+	playerId := claims.Id
 
-	res, err := stmt.Exec(playerId, playerName)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	gameId, err := res.LastInsertId()
+	gameId, err := database.InsertGameRequest(a.DB, playerId)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -133,61 +144,26 @@ func (a *App) joinGame(w http.ResponseWriter, req *http.Request) {
 	}
 
 	claims, _ := a.getClaims(token)
-	playerName := claims["name"].(string)
-	playerId := claims["id"].(string)
-
-	fmt.Println(playerId, playerName)
+	playerId := claims.Id
 
 	gameId, err := strconv.Atoi(req.FormValue("id"))
 	if err != nil {
-		log.Fatal(err)
-	}
-
-	stmt, err := a.DB.Prepare("SELECT white_player FROM game WHERE id = ?;")
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	rows, err := stmt.Query(gameId)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	if !rows.Next() {
-		fmt.Println("Game not found!")
 		http.Redirect(w, req, "/", http.StatusSeeOther)
 		return
 	}
 
-	var otherPlayer sql.NullString
-	err = rows.Scan(&otherPlayer)
+	gameRequest, err := database.SelectGameRequest(a.DB, int64(gameId))
 	if err != nil {
 		log.Fatal(err)
+		return
 	}
 
-	if !otherPlayer.Valid {
-		fmt.Println("Invalid game - no other player!")
+	if gameRequest.PlayerId == playerId {
 		http.Redirect(w, req, "/", http.StatusSeeOther)
 		return
 	}
 
-	if otherPlayer.String == playerId {
-		fmt.Println("Invalid game - cannot join own game!")
-		http.Redirect(w, req, "/", http.StatusSeeOther)
-		return
-	}
-
-	fmt.Println(otherPlayer.String)
-	rows.Close()
-	stmt.Close()
-
-	updateStmt, err := a.DB.Prepare("UPDATE game SET black_player = ?, black_player_name = ? WHERE id = ?")
-	if err != nil {
-		log.Fatal(err)
-	}
-	defer updateStmt.Close()
-
-	_, err = updateStmt.Exec(playerId, playerName, gameId)
+	err = database.InsertGame(a.DB, int64(gameId), playerId, gameRequest.PlayerId)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -208,32 +184,27 @@ func (a *App) home(w http.ResponseWriter, req *http.Request) {
 		templ.Handler(page).ServeHTTP(w, req)
 		return
 	}
-	claims, _ := a.getClaims(token)
-	playerName := claims["name"].(string)
-	playerId := claims["id"].(string)
 
-	stmt, err := a.DB.Prepare("SELECT id, white_player_name, black_player_name FROM game WHERE white_player = ? OR black_player = ?;")
+	claims, err := a.getClaims(token)
+	if err != nil {
+		a.logOut(w, req)
+		return
+	}
+	playerName := claims.Name
+	playerId := claims.Id
+
+	fmt.Println(playerId, playerName)
+	gameRequests, err := database.SelectGameRequests(a.DB, playerId)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer stmt.Close()
 
-	rows, err := stmt.Query(playerId, playerId)
+	games, err := database.SelectGames(a.DB, playerId)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer rows.Close()
 
-	var games []pages.GameOverview
-	for rows.Next() {
-		var g pages.GameOverview
-		if err := rows.Scan(&g.Id, &g.WhitePlayerName, &g.BlackPlayerName); err != nil {
-			log.Fatal(err)
-		}
-		games = append(games, g)
-	}
-
-	page := pages.HomeLoggedIn(playerName, games)
+	page := pages.HomeLoggedIn(playerName, gameRequests, games)
 
 	templ.Handler(page).ServeHTTP(w, req)
 }
@@ -256,33 +227,13 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 
 func main() {
 	godotenv.Load()
-	db, err := sql.Open("sqlite3", "./db.sqlite")
+	db, err := sql.Open("sqlite3", ":memory:")
 	if err != nil {
 		panic(err)
 	}
 	defer db.Close()
 
-	_, err = db.Exec(`
-
-CREATE TABLE IF NOT EXISTS "game" (
-	"id"	INTEGER NOT NULL,
-	"white_player"	TEXT,
-	"black_player"	TEXT,
-	"white_player_name"	TEXT,
-	"black_player_name"	TEXT,
-	PRIMARY KEY("id" AUTOINCREMENT)
-);
-CREATE TABLE IF NOT EXISTS "move" (
-	"game"	INTEGER NOT NULL,
-	"move"	INTEGER NOT NULL,
-	"piece"	INTEGER NOT NULL,
-	"destination"	INTEGER NOT NULL,
-	PRIMARY KEY("game"),
-	FOREIGN KEY("game") REFERENCES "game"("id") ON DELETE CASCADE
-);
-
-	`)
-
+	err = database.CreateSchema(db)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -1,0 +1,200 @@
+package database
+
+import (
+	"database/sql"
+	"fmt"
+)
+
+func CreateSchema(db *sql.DB) error {
+	_, err := db.Exec(`
+CREATE TABLE IF NOT EXISTS "player" (
+	"id"	INTEGER NOT NULL,
+	"name"	TEXT NOT NULL,
+	PRIMARY KEY("id" AUTOINCREMENT)
+);
+CREATE TABLE IF NOT EXISTS "game" (
+	"id"	INTEGER NOT NULL,
+	"white_player_id"	INTEGER NOT NULL,
+	"black_player_id"	INTEGER NOT NULL,
+	PRIMARY KEY("id"),
+	FOREIGN KEY("black_player_id") REFERENCES "player"("id") ON DELETE CASCADE,
+	FOREIGN KEY("white_player_id") REFERENCES "player"("id") ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS "game_request" (
+	"id"	INTEGER NOT NULL,
+	"player_id"	INTEGER NOT NULL,
+	PRIMARY KEY("id" AUTOINCREMENT),
+	FOREIGN KEY("player_id") REFERENCES "player"("id") ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS "move" (
+	"game"	INTEGER NOT NULL,
+	"move"	INTEGER NOT NULL,
+	"piece"	INTEGER NOT NULL,
+	"destination"	INTEGER NOT NULL,
+	PRIMARY KEY("game"),
+	FOREIGN KEY("game") REFERENCES "game"("id") ON DELETE CASCADE
+);
+	`)
+
+	return err
+}
+
+func InsertPlayer(db *sql.DB, name string) (int64, error) {
+	stmt, err := db.Prepare("INSERT INTO player(name) VALUES (?);")
+	if err != nil {
+		return 0, err
+	}
+	defer stmt.Close()
+
+	res, err := stmt.Exec(name)
+	if err != nil {
+		return 0, err
+	}
+
+	playerId, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+
+	return playerId, nil
+}
+
+func InsertGameRequest(db *sql.DB, playerId int64) (int64, error) {
+	stmt, err := db.Prepare("INSERT INTO game_request(player_id) VALUES (?);")
+	if err != nil {
+		return 0, err
+	}
+	defer stmt.Close()
+
+	res, err := stmt.Exec(playerId)
+	if err != nil {
+		return 0, err
+	}
+
+	gameId, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+
+	return gameId, err
+}
+
+type GameRequest struct {
+	Id       int64
+	PlayerId int64
+}
+
+func SelectGameRequest(db *sql.DB, gameId int64) (GameRequest, error) {
+	var gameRequest GameRequest
+
+	stmt, err := db.Prepare("SELECT id, player_id FROM game_request WHERE id=?;")
+	if err != nil {
+		return gameRequest, err
+	}
+	defer stmt.Close()
+
+	err = stmt.QueryRow(gameId).Scan(&gameRequest.Id, &gameRequest.PlayerId)
+	if err != nil {
+		return gameRequest, err
+	}
+
+	return gameRequest, nil
+}
+
+func SelectGameRequests(db *sql.DB, playerId int64) ([]GameRequest, error) {
+	var gameRequests []GameRequest
+
+	stmt, err := db.Prepare("SELECT id, player_id FROM game_request WHERE player_id=?;")
+	if err != nil {
+		return gameRequests, err
+	}
+	defer stmt.Close()
+
+	rows, err := stmt.Query(playerId)
+	for rows.Next() {
+		var gameRequest GameRequest
+
+		err = rows.Scan(&gameRequest.Id, &gameRequest.PlayerId)
+		if err != nil {
+			return gameRequests, err
+		}
+
+		gameRequests = append(gameRequests, gameRequest)
+	}
+
+	return gameRequests, nil
+}
+
+func InsertGame(db *sql.DB, gameId int64, whitePlayerId int64, blackPlayerId int64) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+
+	fmt.Println("a")
+	stmtAdd, err := tx.Prepare("INSERT INTO game(id, white_player_id, black_player_id) VALUES (?, ?, ?);")
+	if err != nil {
+		return err
+	}
+	fmt.Println("b")
+
+	_, err = stmtAdd.Exec(gameId, whitePlayerId, blackPlayerId)
+	if err != nil {
+		return err
+	}
+
+	stmtAdd.Close()
+
+	stmtDel, err := tx.Prepare("DELETE FROM game_request WHERE id=?;")
+	if err != nil {
+		return err
+	}
+
+	_, err = stmtDel.Exec(gameId)
+	if err != nil {
+		return err
+	}
+
+	stmtDel.Close()
+
+	err = tx.Commit()
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+type Game struct {
+	Id            int64
+	WhitePlayerId int64
+	BlackPlayerId int64
+}
+
+func SelectGames(db *sql.DB, playerId int64) ([]Game, error) {
+	var games []Game
+
+	stmt, err := db.Prepare("SELECT * FROM game WHERE white_player_id=? OR black_player_id=?;")
+	if err != nil {
+		return games, err
+	}
+	defer stmt.Close()
+
+	rows, err := stmt.Query(playerId, playerId)
+	if err != nil {
+		return games, err
+	}
+
+	for rows.Next() {
+		var game Game
+
+		err = rows.Scan(&game.Id, &game.WhitePlayerId, &game.BlackPlayerId)
+		if err != nil {
+			return games, err
+		}
+
+		games = append(games, game)
+	}
+
+	return games, nil
+}

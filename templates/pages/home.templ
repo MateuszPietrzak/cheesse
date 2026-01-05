@@ -1,13 +1,7 @@
 package pages
 
-import "database/sql"
 import "fmt"
-
-type GameOverview struct {
-	Id int
-    WhitePlayerName sql.NullString
-    BlackPlayerName sql.NullString
-}
+import "github.com/MateuszPietrzak/cheesse/db"
 
 templ HomeLoggedOut() {
 	<!DOCTYPE html>
@@ -25,7 +19,7 @@ templ HomeLoggedOut() {
 }
 
 
-templ HomeLoggedIn(name string, games []GameOverview) {
+templ HomeLoggedIn(name string, gameRequests []database.GameRequest, games []database.Game) {
 	<!DOCTYPE html>
 	<html>
 		<head>
@@ -45,14 +39,16 @@ templ HomeLoggedIn(name string, games []GameOverview) {
 				<input type="number" id="id" name="id"/>
 				<input type="submit" value="Join"/>
 			</form>
-			<h2>Active Games</h2>
+			<h2>Game Requests</h2>
+			<ul>
+			for _, g := range gameRequests {
+				<li>Game requested. Id: {g.Id}. <a href={fmt.Sprintf("/game/%d", g.Id)}>Link</a></li>
+			}
+			</ul>
+			<h2>Games</h2>
 			<ul>
 			for _, g := range games {
-				if g.WhitePlayerName.Valid && g.BlackPlayerName.Valid {
-					<li>white: {g.WhitePlayerName.String}, black: {g.BlackPlayerName.String}. <a href={fmt.Sprintf("/game/%d", g.Id)}>Link</a></li>
-				} else {
-					<li>Game created. Id: {g.Id}. <a href={fmt.Sprintf("/game/%d", g.Id)}>Link</a></li>
-				}
+				<li>Game started. Id: {g.Id}. <a href={fmt.Sprintf("/game/%d", g.Id)}>Link</a></li>
 			}
 			</ul>
 		</body>
