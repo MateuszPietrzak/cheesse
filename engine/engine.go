@@ -81,20 +81,30 @@ func EmptyBoard() Board {
 	return board
 }
 
-func PieceSymbol(pieceType PieceType) string {
-	switch pieceType {
+func PieceFile(p Piece) string {
+	var piece string
+	switch p.PieceType {
 	case Pawn:
-		return "P"
+		piece = "P"
 	case Rook:
-		return "R"
+		piece = "R"
 	case Knight:
-		return "N"
+		piece = "N"
 	case Bishop:
-		return "B"
+		piece = "B"
 	case Queen:
-		return "Q"
+		piece = "Q"
 	case King:
-		return "K"
+		piece = "K"
 	}
-	return ""
+
+	var color string
+	switch p.Color {
+	case White:
+		color = "w"
+	case Black:
+		color = "b"
+	}
+
+	return color + piece + ".svg"
 }

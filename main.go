@@ -29,6 +29,18 @@ type Claims struct {
 	Name string
 }
 
+var dev = true
+
+func disableCacheInDevMode(next http.Handler) http.Handler {
+	if !dev {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (a *App) getClaims(tokenString string) (Claims, error) {
 	var claimsStruct Claims
 
@@ -268,6 +280,10 @@ func main() {
 		DB:        db,
 		JwtSecret: jwt_secret,
 	}
+
+	fs := http.FileServer(http.Dir("./static"))
+
+	http.Handle("GET /static/", disableCacheInDevMode(http.StripPrefix("/static/", fs)))
 
 	http.HandleFunc("GET /", app.home)
 	http.HandleFunc("GET /game/{id}", app.game)

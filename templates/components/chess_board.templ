@@ -2,18 +2,60 @@ package components
 
 import "github.com/MateuszPietrzak/cheesse/engine"
 
+css whiteSquare() {
+    background-color: #ffcf9f;
+    width: 50px;
+    height: 50px;
+    border: 0;
+    padding: 0;
+}
+
+css blackSquare() {
+    background-color: #d28c45;
+    width: 50px;
+    height: 50px;
+    border: 0;
+    padding: 0;
+}
+
+css borderSetup() {
+    border: none;
+    border-collapse: collapse;
+    border-spacing: 0;
+}
+
+css sizeImage() {
+    width: 50px;
+    height: 50px;
+    max-width: 50px;
+    max-height: 50px;
+    min-width: 50px;
+    min-height: 50px;
+    cursor: pointer;
+}
+
+templ piece(file string) {
+    if file != "" {
+        <img class={ sizeImage() } src={"/static/" + file}/>
+    }
+}
+
 templ ChessBoard(board engine.Board) {
     {{
         var pieces [8][8]string
         for _, p := range board.Pieces {
-            pieces[p.Y][p.X] = engine.PieceSymbol(p.PieceType)
+            pieces[p.Y][p.X] = engine.PieceFile(p)
         }
     }}
-    <table>
+    <table class={ borderSetup() }>
     for y := 7; y >= 0; y-- {
-        <tr>
+        <tr class={ borderSetup() }>
         for x := 0; x <= 7; x++ {
-            <td>{ pieces[y][x] }</td>
+            if (x + y) % 2 == 1 {
+                <td class={ whiteSquare(), borderSetup() }> @piece(pieces[y][x]) </td>
+            } else {
+                <td class={ blackSquare(), borderSetup() }> @piece(pieces[y][x]) </td>
+            }
         }
         </tr>
     }
