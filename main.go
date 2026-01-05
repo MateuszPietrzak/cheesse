@@ -46,12 +46,12 @@ func (a *App) getClaims(tokenString string) (Claims, error) {
 	playerIdStr := claims["id"].(string)
 	playerName := claims["name"].(string)
 
-	playerId, err := strconv.Atoi(playerIdStr)
+	playerId, err := strconv.ParseInt(playerIdStr, 10, 64)
 	if err != nil {
 		return claimsStruct, err
 	}
 
-	claimsStruct.Id = int64(playerId)
+	claimsStruct.Id = playerId
 	claimsStruct.Name = playerName
 
 	return claimsStruct, nil
@@ -117,14 +117,12 @@ func (a *App) newGame(w http.ResponseWriter, req *http.Request) {
 	}
 	playerId := claims.Id
 
-	gameId, err := database.InsertGameRequest(a.DB, playerId)
+	_, err = database.InsertGameRequest(a.DB, playerId)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	gamePath := fmt.Sprintf("/game/%d", gameId)
-
-	http.Redirect(w, req, gamePath, http.StatusSeeOther)
+	http.Redirect(w, req, "/", http.StatusSeeOther)
 }
 
 func (a *App) joinGame(w http.ResponseWriter, req *http.Request) {
@@ -146,13 +144,13 @@ func (a *App) joinGame(w http.ResponseWriter, req *http.Request) {
 	claims, _ := a.getClaims(token)
 	playerId := claims.Id
 
-	gameId, err := strconv.Atoi(req.FormValue("id"))
+	gameId, err := strconv.ParseInt(req.FormValue("id"), 10, 64)
 	if err != nil {
 		http.Redirect(w, req, "/", http.StatusSeeOther)
 		return
 	}
 
-	gameRequest, err := database.SelectGameRequest(a.DB, int64(gameId))
+	gameRequest, err := database.SelectGameRequest(a.DB, gameId)
 	if err != nil {
 		log.Fatal(err)
 		return
@@ -163,7 +161,7 @@ func (a *App) joinGame(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	err = database.InsertGame(a.DB, int64(gameId), playerId, gameRequest.PlayerId)
+	err = database.InsertGame(a.DB, gameId, playerId, gameRequest.PlayerId)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -220,8 +218,31 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	page := pages.Game(req.PathValue("id"))
+	gameId, err := strconv.ParseInt(req.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
 
+	gameRequest, err := database.SelectGameRequest(a.DB, gameId)
+	if err == nil {
+		page := pages.GameRequest(gameRequest.Id)
+		templ.Handler(page).ServeHTTP(w, req)
+		return
+	} else if err != sql.ErrNoRows {
+		log.Fatal(err)
+	}
+
+	game, err := database.SelectGame(a.DB, gameId)
+	if err == nil {
+		page := pages.Game(game.Id)
+		templ.Handler(page).ServeHTTP(w, req)
+		return
+	} else if err != sql.ErrNoRows {
+		log.Fatal(err)
+	}
+
+	page := pages.GameNotFound(gameId)
 	templ.Handler(page).ServeHTTP(w, req)
 }
 

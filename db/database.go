@@ -171,6 +171,23 @@ type Game struct {
 	BlackPlayerId int64
 }
 
+func SelectGame(db *sql.DB, gameId int64) (Game, error) {
+	var game Game
+
+	stmt, err := db.Prepare("SELECT id, white_player_id, black_player_id FROM game WHERE id=?;")
+	if err != nil {
+		return game, err
+	}
+	defer stmt.Close()
+
+	err = stmt.QueryRow(gameId).Scan(&game.Id, &game.WhitePlayerId, &game.BlackPlayerId)
+	if err != nil {
+		return game, err
+	}
+
+	return game, nil
+}
+
 func SelectGames(db *sql.DB, playerId int64) ([]Game, error) {
 	var games []Game
 
