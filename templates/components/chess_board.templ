@@ -1,0 +1,21 @@
+package components
+
+import "github.com/MateuszPietrzak/cheesse/engine"
+
+templ ChessBoard(board engine.Board) {
+    {{
+        var pieces [8][8]string
+        for _, p := range board.Pieces {
+            pieces[p.Y][p.X] = engine.PieceSymbol(p.PieceType)
+        }
+    }}
+    <table>
+    for y := 7; y >= 0; y-- {
+        <tr>
+        for x := 0; x <= 7; x++ {
+            <td>{ pieces[y][x] }</td>
+        }
+        </tr>
+    }
+    </table>
+}

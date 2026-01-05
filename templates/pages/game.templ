@@ -1,7 +1,10 @@
 package pages
 
+import "github.com/MateuszPietrzak/cheesse/engine"
+import "github.com/MateuszPietrzak/cheesse/templates/components"
 
-templ Game(id int64) {
+
+templ Game(id int64, board engine.Board) {
 	<!DOCTYPE html>
 	<html>
 		<head>
@@ -11,9 +14,7 @@ templ Game(id int64) {
             <table>
                 <a href="/">Home</a>
                 <h2>Game {id}</h2>
-                <tr>
-                    <td>R</td>
-                </tr>
+				@components.ChessBoard(board)
             </table>
 		</body>
 	</html>

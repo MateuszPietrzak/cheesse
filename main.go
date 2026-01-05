@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	database "github.com/MateuszPietrzak/cheesse/db"
+	"github.com/MateuszPietrzak/cheesse/engine"
 	"github.com/MateuszPietrzak/cheesse/templates/pages"
 	"github.com/a-h/templ"
 	"github.com/golang-jwt/jwt/v5"
@@ -235,7 +236,8 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 
 	game, err := database.SelectGame(a.DB, gameId)
 	if err == nil {
-		page := pages.Game(game.Id)
+		board := engine.EmptyBoard()
+		page := pages.Game(game.Id, board)
 		templ.Handler(page).ServeHTTP(w, req)
 		return
 	} else if err != sql.ErrNoRows {
