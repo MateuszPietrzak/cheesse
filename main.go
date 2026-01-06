@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
 	"log"
@@ -8,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 
 	database "github.com/MateuszPietrzak/cheesse/db"
 	"github.com/MateuszPietrzak/cheesse/engine"
@@ -86,6 +89,57 @@ func (a *App) register(w http.ResponseWriter, req *http.Request) {
 	claims := jwt.MapClaims{
 		"id":   strconv.Itoa(int(playerId)),
 		"name": name,
+	}
+	t := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	token, _ := t.SignedString([]byte(a.JwtSecret))
+	http.SetCookie(w, &http.Cookie{
+		Name:     "auth",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   false,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	http.Redirect(w, req, "/", http.StatusSeeOther)
+}
+
+func (a *App) logIn(w http.ResponseWriter, req *http.Request) {
+	if err := req.ParseForm(); err != nil {
+		http.Error(w, "bad request", 400)
+		return
+	}
+
+	playerId, err := strconv.ParseInt(req.FormValue("id"), 10, 64)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+	code := req.FormValue("code")
+
+	player, err := database.SelectPlayer(a.DB, playerId)
+	if err == sql.ErrNoRows {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	} else if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	valid, err := database.ValidateRecoveryCode(a.DB, playerId, code)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	if !valid {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	claims := jwt.MapClaims{
+		"id":   strconv.Itoa(int(playerId)),
+		"name": player.Name,
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	token, _ := t.SignedString([]byte(a.JwtSecret))
@@ -260,6 +314,58 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 	templ.Handler(page).ServeHTTP(w, req)
 }
 
+func generateRecoveryCode() (key string, hash string) {
+	key = rand.Text()
+
+	hashVar := sha256.New()
+	hashVar.Write([]byte(key))
+
+	hash = string(hashVar.Sum(nil))
+
+	return
+}
+
+func (a *App) recoveryCodes(w http.ResponseWriter, req *http.Request) {
+	var token string
+	if c, err := req.Cookie("auth"); err == nil {
+		token = c.Value
+	}
+
+	if len(token) == 0 {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	claims, err := a.getClaims(token)
+	if err != nil {
+		a.logOut(w, req)
+		return
+	}
+	playerId := claims.Id
+
+	var codes []string
+	var hashes []string
+
+	expiryDate := time.Now().Add(time.Hour * 24 * 7)
+
+	for range 5 {
+		key, hash := generateRecoveryCode()
+
+		codes = append(codes, key)
+		hashes = append(hashes, hash)
+	}
+
+	err = database.InsertRecoveryCodes(a.DB, playerId, hashes, expiryDate)
+	if err != nil {
+		fmt.Println(err)
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	page := pages.RecoveryCodes(playerId, codes)
+	templ.Handler(page).ServeHTTP(w, req)
+}
+
 func main() {
 	godotenv.Load()
 	db, err := sql.Open("sqlite3", ":memory:")
@@ -287,7 +393,10 @@ func main() {
 
 	http.HandleFunc("GET /", app.home)
 	http.HandleFunc("GET /game/{id}", app.game)
+	http.HandleFunc("GET /recovery_codes", app.recoveryCodes)
+
 	http.HandleFunc("POST /api/register", app.register)
+	http.HandleFunc("POST /api/log_in", app.logIn)
 	http.HandleFunc("POST /api/logout", app.logOut)
 	http.HandleFunc("POST /api/game", app.newGame)
 	http.HandleFunc("POST /api/join_game", app.joinGame)

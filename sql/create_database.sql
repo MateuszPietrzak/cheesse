@@ -3,6 +3,12 @@ CREATE TABLE IF NOT EXISTS "player" (
 	"name"	TEXT NOT NULL,
 	PRIMARY KEY("id" AUTOINCREMENT)
 );
+CREATE TABLE IF NOT EXISTS "recovery_code" (
+	"player_id"   INTEGER NOT NULL,
+	"hash"        TEXT NOT NULL,
+	"expiry_date" INTEGER NOT NULL,
+	FOREIGN KEY("player_id") REFERENCES "player"("id") ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS "game" (
 	"id"	INTEGER NOT NULL,
 	"white_player_id"	INTEGER NOT NULL,

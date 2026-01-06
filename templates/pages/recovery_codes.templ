@@ -1,0 +1,30 @@
+package pages
+
+templ RecoveryCodes(playerId int64, codes []string) {
+    <!DOCTYPE html>
+    <html>
+        <head>
+            <title>Recovery Codes</title>
+        </head>
+        <body>
+            <a href="/">Home</a>
+            <h2>Recovery codes</h2>
+            <p>
+                Please find recovery codes for your account below.
+                Note that you can only use each of them once.
+                Recreating new ones by accessing this page again
+                invalidates any old ones.
+                You will also need your account id to use them.
+                The codes are only valid for 7 days after creation,
+                as you are not expected to keep persistent accounts.
+                Feel free to re-register in case of lost account.
+            </p>
+            <h3>Account id: {playerId}</h3>
+            <ul>
+            for _, c := range codes {
+                <li>{ c }</li>
+            }
+            </ul>
+        </body>
+    </html>
+}

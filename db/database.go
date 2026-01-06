@@ -1,8 +1,10 @@
 package database
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
+	"time"
 )
 
 func CreateSchema(db *sql.DB) error {
@@ -11,6 +13,12 @@ CREATE TABLE IF NOT EXISTS "player" (
 	"id"	INTEGER NOT NULL,
 	"name"	TEXT NOT NULL,
 	PRIMARY KEY("id" AUTOINCREMENT)
+);
+CREATE TABLE IF NOT EXISTS "recovery_code" (
+	"player_id"   INTEGER NOT NULL,
+	"hash"        TEXT NOT NULL,
+	"expiry_date" INTEGER NOT NULL,
+	FOREIGN KEY("player_id") REFERENCES "player"("id") ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS "game" (
 	"id"	INTEGER NOT NULL,
@@ -57,6 +65,28 @@ func InsertPlayer(db *sql.DB, name string) (int64, error) {
 	}
 
 	return playerId, nil
+}
+
+type Player struct {
+	Id   int64
+	Name string
+}
+
+func SelectPlayer(db *sql.DB, id int64) (Player, error) {
+	var player Player
+
+	stmt, err := db.Prepare("SELECT * FROM player WHERE id=?;")
+	if err != nil {
+		return player, err
+	}
+	defer stmt.Close()
+
+	err = stmt.QueryRow(id).Scan(&player.Id, &player.Name)
+	if err != nil {
+		return player, err
+	}
+
+	return player, nil
 }
 
 func InsertGameRequest(db *sql.DB, playerId int64) (int64, error) {
@@ -214,4 +244,87 @@ func SelectGames(db *sql.DB, playerId int64) ([]Game, error) {
 	}
 
 	return games, nil
+}
+
+func InsertRecoveryCodes(db *sql.DB, playerId int64, hashes []string, expiryDate time.Time) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Commit()
+
+	stmtDel, err := tx.Prepare("DELETE FROM recovery_code WHERE player_id=?")
+	if err != nil {
+		return err
+	}
+
+	_, err = stmtDel.Exec(playerId)
+	if err != nil {
+		return err
+	}
+	stmtDel.Close()
+
+	unixTimestep := expiryDate.Unix()
+
+	for _, h := range hashes {
+		stmt, err := tx.Prepare("INSERT INTO recovery_code(player_id, hash, expiry_date) VALUES (?, ?, ?);")
+		if err != nil {
+			return err
+		}
+
+		_, err = stmt.Exec(playerId, h, unixTimestep)
+		if err != nil {
+			stmt.Close()
+			return err
+		}
+
+		stmt.Close()
+	}
+
+	return nil
+}
+
+func ValidateRecoveryCode(db *sql.DB, playerId int64, code string) (bool, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Commit()
+
+	hashVar := sha256.New()
+	hashVar.Write([]byte(code))
+	hash := string(hashVar.Sum(nil))
+
+	stmtCheck, err := tx.Prepare("SELECT * FROM recovery_code WHERE player_id=? AND hash=?;")
+	if err != nil {
+		return false, err
+	}
+
+	rows, err := stmtCheck.Query(playerId, hash)
+	if err != nil {
+		stmtCheck.Close()
+		return false, err
+	}
+
+	if !rows.Next() {
+		stmtCheck.Close()
+		return false, nil
+	}
+
+	stmtCheck.Close()
+
+	stmtDelete, err := tx.Prepare("DELETE FROM recovery_code WHERE player_id=? AND hash=?;")
+	if err != nil {
+		return false, err
+	}
+
+	_, err = stmtDelete.Exec(playerId, hash)
+	if err != nil {
+		stmtDelete.Close()
+		return false, err
+	}
+
+	stmtDelete.Close()
+
+	return true, nil
 }
