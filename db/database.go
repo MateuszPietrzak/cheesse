@@ -3,7 +3,6 @@ package database
 import (
 	"crypto/sha256"
 	"database/sql"
-	"fmt"
 	"time"
 )
 
@@ -161,12 +160,10 @@ func InsertGame(db *sql.DB, gameId int64, whitePlayerId int64, blackPlayerId int
 		return err
 	}
 
-	fmt.Println("a")
 	stmtAdd, err := tx.Prepare("INSERT INTO game(id, white_player_id, black_player_id) VALUES (?, ?, ?);")
 	if err != nil {
 		return err
 	}
-	fmt.Println("b")
 
 	_, err = stmtAdd.Exec(gameId, whitePlayerId, blackPlayerId)
 	if err != nil {

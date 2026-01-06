@@ -258,7 +258,6 @@ func (a *App) home(w http.ResponseWriter, req *http.Request) {
 	playerName := claims.Name
 	playerId := claims.Id
 
-	fmt.Println(playerId, playerName)
 	gameRequests, err := database.SelectGameRequests(a.DB, playerId)
 	if err != nil {
 		log.Fatal(err)
@@ -357,7 +356,6 @@ func (a *App) recoveryCodes(w http.ResponseWriter, req *http.Request) {
 
 	err = database.InsertRecoveryCodes(a.DB, playerId, hashes, expiryDate)
 	if err != nil {
-		fmt.Println(err)
 		http.Redirect(w, req, "/", http.StatusSeeOther)
 		return
 	}
