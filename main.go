@@ -369,9 +369,7 @@ func (a *App) selectMove(w http.ResponseWriter, req *http.Request) {
 
 		loc := req.PathValue("loc")
 		piece := engine.GetPieceByLocationCode(board, loc)
-		fmt.Println(piece.Color, piece.PieceType, piece.X, piece.Y)
 		legalMoves := engine.GetLegalMoves(board, piece)
-		fmt.Println(len(legalMoves))
 
 		page := pages.SelectMove(claims.Id, game, whitePlayer, blackPlayer, board, legalMoves)
 		templ.Handler(page).ServeHTTP(w, req)

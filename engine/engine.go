@@ -1,7 +1,5 @@
 package engine
 
-import "fmt"
-
 type PieceType int
 
 const (
@@ -173,7 +171,6 @@ func locationCodeToCoords(loc string) (int, int) {
 
 func GetPieceByLocationCode(board Board, loc string) Piece {
 	x, y := locationCodeToCoords(loc)
-	fmt.Println("piece location", x, y)
 	for _, p := range board.Pieces {
 		if p.X == x && p.Y == y {
 			return p
