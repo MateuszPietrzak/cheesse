@@ -1,5 +1,7 @@
 package engine
 
+import "fmt"
+
 type PieceType int
 
 const (
@@ -107,6 +109,77 @@ func PieceFile(p Piece) string {
 	}
 
 	return color + piece + ".svg"
+}
+
+func getLegalMovesWhitePawn(board Board, piece Piece) []string {
+	if piece.Y == 1 {
+		return []string{
+			CoordinateString(piece.X, piece.Y+1),
+			CoordinateString(piece.X, piece.Y+2),
+		}
+	} else if piece.Y < 7 {
+		return []string{
+			CoordinateString(piece.X, piece.Y+1),
+		}
+	}
+	return []string{}
+}
+
+func getLegalMovesWhite(board Board, piece Piece) []string {
+	switch piece.PieceType {
+	case Pawn:
+		return getLegalMovesWhitePawn(board, piece)
+	}
+	return []string{}
+}
+
+func getLegalMovesBlackPawn(board Board, piece Piece) []string {
+	if piece.Y == 6 {
+		return []string{
+			CoordinateString(piece.X, piece.Y+1),
+			CoordinateString(piece.X, piece.Y+2),
+		}
+	} else if piece.Y > 0 {
+		return []string{
+			CoordinateString(piece.X, piece.Y+1),
+		}
+	}
+	return []string{}
+}
+
+func getLegalMovesBlack(board Board, piece Piece) []string {
+	switch piece.PieceType {
+	case Pawn:
+		return getLegalMovesBlackPawn(board, piece)
+	}
+	return []string{}
+}
+
+func GetLegalMoves(board Board, piece Piece) []string {
+	switch piece.Color {
+	case White:
+		return getLegalMovesWhite(board, piece)
+	case Black:
+		return getLegalMovesBlack(board, piece)
+	}
+	return []string{}
+}
+
+func locationCodeToCoords(loc string) (int, int) {
+	x := int(loc[0] - 'a')
+	y := int(loc[1] - '1')
+	return x, y
+}
+
+func GetPieceByLocationCode(board Board, loc string) Piece {
+	x, y := locationCodeToCoords(loc)
+	fmt.Println("piece location", x, y)
+	for _, p := range board.Pieces {
+		if p.X == x && p.Y == y {
+			return p
+		}
+	}
+	return board.Pieces[0]
 }
 
 func CoordinateString(x int, y int) string {

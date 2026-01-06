@@ -330,6 +330,60 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 	templ.Handler(page).ServeHTTP(w, req)
 }
 
+func (a *App) selectMove(w http.ResponseWriter, req *http.Request) {
+	var token string
+	if c, err := req.Cookie("auth"); err == nil {
+		token = c.Value
+	}
+
+	if len(token) == 0 {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	claims, err := a.getClaims(token)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	gameId, err := strconv.ParseInt(req.PathValue("id"), 10, 64)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	game, err := database.SelectGame(a.DB, gameId)
+	if err == nil {
+		board := engine.EmptyBoard()
+
+		whitePlayer, err := database.SelectPlayer(a.DB, game.WhitePlayerId)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		blackPlayer, err := database.SelectPlayer(a.DB, game.BlackPlayerId)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		loc := req.PathValue("loc")
+		piece := engine.GetPieceByLocationCode(board, loc)
+		fmt.Println(piece.Color, piece.PieceType, piece.X, piece.Y)
+		legalMoves := engine.GetLegalMoves(board, piece)
+		fmt.Println(len(legalMoves))
+
+		page := pages.SelectMove(claims.Id, game, whitePlayer, blackPlayer, board, legalMoves)
+		templ.Handler(page).ServeHTTP(w, req)
+		return
+	} else if err != sql.ErrNoRows {
+		log.Fatal(err)
+	}
+
+	page := pages.GameNotFound(gameId)
+	templ.Handler(page).ServeHTTP(w, req)
+}
+
 func generateRecoveryCode() (key string, hash string) {
 	key = rand.Text()
 
@@ -407,6 +461,7 @@ func main() {
 	http.Handle("GET /static/", disableCacheInDevMode(http.StripPrefix("/static/", fs)))
 
 	http.HandleFunc("GET /", app.home)
+	http.HandleFunc("GET /game/{id}/{loc}", app.selectMove)
 	http.HandleFunc("GET /game/{id}", app.game)
 	http.HandleFunc("GET /recovery_codes", app.recoveryCodes)
 

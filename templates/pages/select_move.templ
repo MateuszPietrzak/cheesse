@@ -1,0 +1,33 @@
+package pages
+
+import "github.com/MateuszPietrzak/cheesse/engine"
+import "github.com/MateuszPietrzak/cheesse/db"
+import "strconv"
+import "github.com/MateuszPietrzak/cheesse/templates/components"
+
+
+templ SelectMove(playerId int64, game database.Game, whitePlayer database.Player, blackPlayer database.Player, board engine.Board, legalMoves []string) {
+	<!DOCTYPE html>
+	<html>
+		<head>
+			<title>Game</title>
+		</head>
+		<body>
+            <table>
+                <a href="/">Home</a>
+                <h2>Game { game.Id }</h2>
+                <h2>Choose a move { game.Id }</h2>
+                @components.ChessBoardWhite(game, board)
+                <a href={"/game/" + strconv.Itoa(int(game.Id))}>Back</a>
+                <h3>Legal moves:</h3>
+                <ul>
+                for _, m := range legalMoves {
+                    <li>
+                        { m }
+                    </li>
+                }
+                </ul>
+            </table>
+		</body>
+	</html>
+}
