@@ -284,6 +284,12 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	claims, err := a.getClaims(token)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
 	gameId, err := strconv.ParseInt(req.PathValue("id"), 10, 64)
 	if err != nil {
 		http.Redirect(w, req, "/", http.StatusSeeOther)
@@ -302,7 +308,18 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 	game, err := database.SelectGame(a.DB, gameId)
 	if err == nil {
 		board := engine.EmptyBoard()
-		page := pages.Game(game.Id, board)
+
+		whitePlayer, err := database.SelectPlayer(a.DB, game.WhitePlayerId)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		blackPlayer, err := database.SelectPlayer(a.DB, game.BlackPlayerId)
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		page := pages.Game(claims.Id, game, whitePlayer, blackPlayer, board)
 		templ.Handler(page).ServeHTTP(w, req)
 		return
 	} else if err != sql.ErrNoRows {

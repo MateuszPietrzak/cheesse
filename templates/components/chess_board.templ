@@ -22,6 +22,7 @@ css borderSetup() {
     border: none;
     border-collapse: collapse;
     border-spacing: 0;
+    text-align: center;
 }
 
 css sizeImage() {
@@ -31,33 +32,132 @@ css sizeImage() {
     max-height: 50px;
     min-width: 50px;
     min-height: 50px;
+}
+
+css clickable() {
     cursor: pointer;
 }
 
 templ piece(file string) {
-    if file != "" {
-        <img class={ sizeImage() } src={"/static/" + file}/>
-    }
+    <img class={ sizeImage() } src={"/static/" + file}/>
 }
 
-templ ChessBoard(board engine.Board) {
+func normalOrder(i int, j int) (int, int) {
+    return i, 7 - j
+}
+
+func reverseOrder(i int, j int) (int, int) {
+    return 7 - i, j
+}
+
+type square struct {
+    IsEmpty bool
+    Piece engine.Piece
+}
+
+templ chessBoard(board engine.Board, reversed bool, allowMoveWhite bool, allowMoveBlack bool) {
     {{
-        var pieces [8][8]string
+        var squares [8][8]square
+
+        for i := range 8 {
+            for j := range 8 {
+                squares[i][j].IsEmpty = true
+            }
+        }
+
         for _, p := range board.Pieces {
-            pieces[p.Y][p.X] = engine.PieceFile(p)
+            squares[p.Y][p.X].Piece = p
+            squares[p.Y][p.X].IsEmpty = false
+        }
+
+        order := normalOrder
+        if reversed {
+            order = reverseOrder
         }
     }}
     <table class={ borderSetup() }>
-    for y := 7; y >= 0; y-- {
-        <tr class={ borderSetup() }>
-        for x := 0; x <= 7; x++ {
-            if (x + y) % 2 == 1 {
-                <td class={ whiteSquare(), borderSetup() }> @piece(pieces[y][x]) </td>
-            } else {
-                <td class={ blackSquare(), borderSetup() }> @piece(pieces[y][x]) </td>
+    for i := range 10 {
+        if i == 0 || i == 9 {
+            <tr class={ borderSetup() }>
+                for j := range 10 {
+                    if j == 0 || j == 9 {
+                        <td class={ borderSetup() }></td>
+                    } else {
+                        {{
+                            var letter string
+                            if reversed {
+                                letter = string(rune('a' + 8 - j))
+                            }  else {
+                                letter = string(rune('a' + j - 1))
+                            }
+                        }}
+                        if reversed {
+                            <td class={ borderSetup() }>
+                                { letter }
+                            </td>
+                        } else {
+                            <td class={ borderSetup() }>
+                                { letter }
+                            </td>
+                        }
+                    }
+                }
+            </tr>
+        } else {
+            <tr class={ borderSetup() }>
+            for j := range 10 {
+                if j == 0 || j == 9 {
+                    if i == 0 || i == 9 {
+                        <td class={ borderSetup() }></td>
+                    } else {
+                        if reversed {
+                            <td class={ borderSetup() }>
+                                { i }
+                            </td>
+                        } else {
+                            <td class={ borderSetup() }>
+                                { 9 - i }
+                            </td>
+                        }
+                    }
+                } else {
+                    {{ 
+                        x, y := order(j-1, i-1)
+                        square := squares[y][x]
+                        isClickable := false
+                        if !square.IsEmpty && square.Piece.Color == engine.White && allowMoveWhite {
+                            isClickable = true
+                        }
+                        if !square.IsEmpty && square.Piece.Color == engine.Black && allowMoveBlack {
+                            isClickable = true
+                        }
+                    }}
+                    <td class={ 
+                        templ.KV(blackSquare(), (x + y) % 2 == 0), 
+                        templ.KV(whiteSquare(), (x + y) % 2 == 1), 
+                        templ.KV(clickable(), isClickable),
+                        borderSetup() 
+                    }> 
+                        if !square.IsEmpty {
+                            @piece(engine.PieceFile(square.Piece)) 
+                        }
+                    </td>
+                }
             }
+            </tr>
         }
-        </tr>
     }
     </table>
+}
+
+templ ChessBoardSpectate(board engine.Board) {
+    @chessBoard(board, false, false, false)
+}
+
+templ ChessBoardWhite(board engine.Board) {
+    @chessBoard(board, false, true, false)
+}
+
+templ ChessBoardBlack(board engine.Board) {
+    @chessBoard(board, true, false, true)
 }
