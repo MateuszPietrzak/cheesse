@@ -1,6 +1,8 @@
 package components
 
 import "github.com/MateuszPietrzak/cheesse/engine"
+import "github.com/MateuszPietrzak/cheesse/db"
+import "strconv"
 
 css whiteSquare() {
     background-color: #ffcf9f;
@@ -38,8 +40,15 @@ css clickable() {
     cursor: pointer;
 }
 
-templ piece(file string) {
-    <img class={ sizeImage() } src={"/static/" + file}/>
+templ piece(game database.Game, square square, isClickable bool) {
+    {{ file := engine.PieceFile(square.Piece) }}
+    if isClickable {
+        <a href={ "/game/" + strconv.Itoa(int(game.Id)) + "/" + engine.CoordinateString(square.Piece.X, square.Piece.Y) }>
+            <img class={ sizeImage() } src={"/static/" + file}/>
+        </a>
+    } else {
+        <img class={ sizeImage() } src={"/static/" + file}/>
+    }
 }
 
 func normalOrder(i int, j int) (int, int) {
@@ -55,7 +64,7 @@ type square struct {
     Piece engine.Piece
 }
 
-templ chessBoard(board engine.Board, reversed bool, allowMoveWhite bool, allowMoveBlack bool) {
+templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMoveWhite bool, allowMoveBlack bool) {
     {{
         var squares [8][8]square
 
@@ -139,7 +148,7 @@ templ chessBoard(board engine.Board, reversed bool, allowMoveWhite bool, allowMo
                         borderSetup() 
                     }> 
                         if !square.IsEmpty {
-                            @piece(engine.PieceFile(square.Piece)) 
+                            @piece(game, square, isClickable) 
                         }
                     </td>
                 }
@@ -150,14 +159,14 @@ templ chessBoard(board engine.Board, reversed bool, allowMoveWhite bool, allowMo
     </table>
 }
 
-templ ChessBoardSpectate(board engine.Board) {
-    @chessBoard(board, false, false, false)
+templ ChessBoardSpectate(game database.Game, board engine.Board) {
+    @chessBoard(game, board, false, false, false)
 }
 
-templ ChessBoardWhite(board engine.Board) {
-    @chessBoard(board, false, true, false)
+templ ChessBoardWhite(game database.Game, board engine.Board) {
+    @chessBoard(game, board, false, true, false)
 }
 
-templ ChessBoardBlack(board engine.Board) {
-    @chessBoard(board, true, false, true)
+templ ChessBoardBlack(game database.Game, board engine.Board) {
+    @chessBoard(game, board, true, false, true)
 }

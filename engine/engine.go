@@ -108,3 +108,10 @@ func PieceFile(p Piece) string {
 
 	return color + piece + ".svg"
 }
+
+func CoordinateString(x int, y int) string {
+	file := string(rune('a' + x))
+	rank := string(rune('1' + y))
+
+	return file + rank
+}

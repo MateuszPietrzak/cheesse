@@ -17,28 +17,28 @@ templ Game(playerId int64, game database.Game, whitePlayer database.Player, blac
                 <h2>Game {game.Id}</h2>
 				switch playerId {
 				case whitePlayer.Id:
-					@gameWhite(board, whitePlayer, blackPlayer)
+					@gameWhite(game, board, whitePlayer, blackPlayer)
 				case blackPlayer.Id:
-					@gameBlack(board, whitePlayer, blackPlayer)
+					@gameBlack(game, board, whitePlayer, blackPlayer)
 				default:
-					@gameSpectate(board, whitePlayer, blackPlayer)
+					@gameSpectate(game, board, whitePlayer, blackPlayer)
 				}
             </table>
 		</body>
 	</html>
 }
 
-templ gameWhite(board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
+templ gameWhite(game database.Game, board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
 	<h2>Playing as white. Oponnent: {blackPlayer.Name}</h2>
-	@components.ChessBoardWhite(board)
+	@components.ChessBoardWhite(game, board)
 }
 
-templ gameBlack(board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
+templ gameBlack(game database.Game, board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
 	<h2>Playing as black. Oponnent: {whitePlayer.Name}</h2>
-	@components.ChessBoardBlack(board)
+	@components.ChessBoardBlack(game, board)
 }
 
-templ gameSpectate(board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
+templ gameSpectate(game database.Game, board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
 	<h2>Spectating game. White player: {whitePlayer.Name}, Black player: {blackPlayer.Name}</h2>
-	@components.ChessBoardSpectate(board)
+	@components.ChessBoardSpectate(game, board)
 }
