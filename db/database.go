@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"time"
+
+	"github.com/MateuszPietrzak/cheesse/engine"
 )
 
 func CreateSchema(db *sql.DB) error {
@@ -23,6 +25,7 @@ CREATE TABLE IF NOT EXISTS "game" (
 	"id"	INTEGER NOT NULL,
 	"white_player_id"	INTEGER NOT NULL,
 	"black_player_id"	INTEGER NOT NULL,
+	"moves_count" INTEGER NOT NULL,
 	PRIMARY KEY("id"),
 	FOREIGN KEY("black_player_id") REFERENCES "player"("id") ON DELETE CASCADE,
 	FOREIGN KEY("white_player_id") REFERENCES "player"("id") ON DELETE CASCADE
@@ -34,12 +37,11 @@ CREATE TABLE IF NOT EXISTS "game_request" (
 	FOREIGN KEY("player_id") REFERENCES "player"("id") ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS "move" (
-	"game"	INTEGER NOT NULL,
-	"move"	INTEGER NOT NULL,
-	"piece"	INTEGER NOT NULL,
-	"destination"	INTEGER NOT NULL,
-	PRIMARY KEY("game"),
-	FOREIGN KEY("game") REFERENCES "game"("id") ON DELETE CASCADE
+	"game_id"	INTEGER NOT NULL,
+	"move_id"	INTEGER NOT NULL,
+	"move" TEXT NOT NULL,
+	PRIMARY KEY("game_id", "move_id"),
+	FOREIGN KEY("game_id") REFERENCES "game"("id") ON DELETE CASCADE
 );
 	`)
 
@@ -160,7 +162,7 @@ func InsertGame(db *sql.DB, gameId int64, whitePlayerId int64, blackPlayerId int
 		return err
 	}
 
-	stmtAdd, err := tx.Prepare("INSERT INTO game(id, white_player_id, black_player_id) VALUES (?, ?, ?);")
+	stmtAdd, err := tx.Prepare("INSERT INTO game(id, white_player_id, black_player_id, moves_count) VALUES (?, ?, ?, 0);")
 	if err != nil {
 		return err
 	}
@@ -196,18 +198,19 @@ type Game struct {
 	Id            int64
 	WhitePlayerId int64
 	BlackPlayerId int64
+	MovesCount    int64
 }
 
 func SelectGame(db *sql.DB, gameId int64) (Game, error) {
 	var game Game
 
-	stmt, err := db.Prepare("SELECT id, white_player_id, black_player_id FROM game WHERE id=?;")
+	stmt, err := db.Prepare("SELECT * FROM game WHERE id=?;")
 	if err != nil {
 		return game, err
 	}
 	defer stmt.Close()
 
-	err = stmt.QueryRow(gameId).Scan(&game.Id, &game.WhitePlayerId, &game.BlackPlayerId)
+	err = stmt.QueryRow(gameId).Scan(&game.Id, &game.WhitePlayerId, &game.BlackPlayerId, &game.MovesCount)
 	if err != nil {
 		return game, err
 	}
@@ -232,7 +235,7 @@ func SelectGames(db *sql.DB, playerId int64) ([]Game, error) {
 	for rows.Next() {
 		var game Game
 
-		err = rows.Scan(&game.Id, &game.WhitePlayerId, &game.BlackPlayerId)
+		err = rows.Scan(&game.Id, &game.WhitePlayerId, &game.BlackPlayerId, &game.MovesCount)
 		if err != nil {
 			return games, err
 		}
@@ -324,4 +327,71 @@ func ValidateRecoveryCode(db *sql.DB, playerId int64, code string) (bool, error)
 	stmtDelete.Close()
 
 	return true, nil
+}
+
+func InsertMove(db *sql.DB, game Game, move string) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Commit()
+
+	stmtGame, err := tx.Prepare("UPDATE game SET moves_count=? WHERE id=?;")
+	if err != nil {
+		return err
+	}
+
+	moveId := game.MovesCount + 1
+	_, err = stmtGame.Exec(moveId, game.Id)
+	if err != nil {
+		stmtGame.Close()
+		return err
+	}
+
+	stmtGame.Close()
+
+	stmtMove, err := tx.Prepare("INSERT INTO move(game, move_id, move) VALUES (?, ?, ?);")
+	if err != nil {
+		return err
+	}
+
+	_, err = stmtMove.Exec(game.Id, moveId, move)
+	if err != nil {
+		stmtMove.Close()
+		return err
+	}
+
+	stmtMove.Close()
+
+	return nil
+}
+
+type Move struct {
+	GameId int64
+	MoveId int64
+	Move   string
+}
+
+func SelectGameBoard(db *sql.DB, gameId int64) (engine.Board, error) {
+	board := engine.EmptyBoard()
+
+	stmt, err := db.Prepare("SELECT move FROM move WHERE game_id=? ORDER BY move_id ASC;")
+	if err != nil {
+		return board, err
+	}
+	defer stmt.Close()
+
+	rows, err := stmt.Query(gameId)
+
+	var moves []string
+	for rows.Next() {
+		var move string
+		err = rows.Scan(&move)
+		if err != nil {
+			return board, err
+		}
+		moves = append(moves, move)
+	}
+
+	return engine.ApplyMoves(board, moves), nil
 }

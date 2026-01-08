@@ -27,6 +27,7 @@ type Piece struct {
 
 type Board struct {
 	Pieces []Piece
+	Moves  []string
 }
 
 func makePiece(pieceType PieceType, color Color, x int, y int) Piece {
@@ -163,14 +164,14 @@ func GetLegalMoves(board Board, piece Piece) []string {
 	return []string{}
 }
 
-func locationCodeToCoords(loc string) (int, int) {
+func Coordinates(loc string) (int, int) {
 	x := int(loc[0] - 'a')
 	y := int(loc[1] - '1')
 	return x, y
 }
 
 func GetPieceByLocationCode(board Board, loc string) Piece {
-	x, y := locationCodeToCoords(loc)
+	x, y := Coordinates(loc)
 	for _, p := range board.Pieces {
 		if p.X == x && p.Y == y {
 			return p
@@ -184,4 +185,13 @@ func CoordinateString(x int, y int) string {
 	rank := string(rune('1' + y))
 
 	return file + rank
+}
+
+func ApplyMoves(board Board, moves []string) Board {
+	var boardRet Board
+	boardRet.Moves = append(boardRet.Moves, board.Moves...)
+	boardRet.Moves = append(boardRet.Moves, moves...)
+	boardRet.Pieces = board.Pieces
+
+	return boardRet
 }

@@ -17,7 +17,14 @@ templ SelectMove(playerId int64, game database.Game, whitePlayer database.Player
                 <a href="/">Home</a>
                 <h2>Game { game.Id }</h2>
                 <h2>Choose a move { game.Id }</h2>
-                @components.ChessBoardWhite(game, board)
+                switch playerId {
+                case game.WhitePlayerId:
+                    @components.ChessBoardSelectSpotWhite(game, board, legalMoves)
+                case game.BlackPlayerId:
+                    @components.ChessBoardSelectSpotBlack(game, board, legalMoves)
+                default:
+                    @components.ChessBoardSpectateWhite(game, board)
+                }
                 <a href={"/game/" + strconv.Itoa(int(game.Id))}>Back</a>
                 <h3>Legal moves:</h3>
                 <ul>

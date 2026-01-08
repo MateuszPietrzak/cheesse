@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS "game" (
 	"id"	INTEGER NOT NULL,
 	"white_player_id"	INTEGER NOT NULL,
 	"black_player_id"	INTEGER NOT NULL,
+	"moves_count" INTEGER NOT NULL,
 	PRIMARY KEY("id"),
 	FOREIGN KEY("black_player_id") REFERENCES "player"("id") ON DELETE CASCADE,
 	FOREIGN KEY("white_player_id") REFERENCES "player"("id") ON DELETE CASCADE
@@ -24,10 +25,9 @@ CREATE TABLE IF NOT EXISTS "game_request" (
 	FOREIGN KEY("player_id") REFERENCES "player"("id") ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS "move" (
-	"game"	INTEGER NOT NULL,
-	"move"	INTEGER NOT NULL,
-	"piece"	INTEGER NOT NULL,
-	"destination"	INTEGER NOT NULL,
-	PRIMARY KEY("game"),
-	FOREIGN KEY("game") REFERENCES "game"("id") ON DELETE CASCADE
+	"game_id"	INTEGER NOT NULL,
+	"move_id"	INTEGER NOT NULL,
+	"move" TEXT NOT NULL,
+	PRIMARY KEY("game_id", "move_id"),
+	FOREIGN KEY("game_id") REFERENCES "game"("id") ON DELETE CASCADE
 );

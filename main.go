@@ -237,7 +237,11 @@ func (a *App) joinGame(w http.ResponseWriter, req *http.Request) {
 	http.Redirect(w, req, gamePath, http.StatusSeeOther)
 }
 
-func (a *App) home(w http.ResponseWriter, req *http.Request) {
+func (a *App) move(w http.ResponseWriter, req *http.Request) {
+
+}
+
+func (a *App) homePage(w http.ResponseWriter, req *http.Request) {
 	var token string
 	if c, err := req.Cookie("auth"); err == nil {
 		token = c.Value
@@ -273,7 +277,7 @@ func (a *App) home(w http.ResponseWriter, req *http.Request) {
 	templ.Handler(page).ServeHTTP(w, req)
 }
 
-func (a *App) game(w http.ResponseWriter, req *http.Request) {
+func (a *App) gamePage(w http.ResponseWriter, req *http.Request) {
 	var token string
 	if c, err := req.Cookie("auth"); err == nil {
 		token = c.Value
@@ -307,7 +311,10 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 
 	game, err := database.SelectGame(a.DB, gameId)
 	if err == nil {
-		board := engine.EmptyBoard()
+		board, err := database.SelectGameBoard(a.DB, gameId)
+		if err != nil {
+			log.Fatal(err)
+		}
 
 		whitePlayer, err := database.SelectPlayer(a.DB, game.WhitePlayerId)
 		if err != nil {
@@ -330,7 +337,7 @@ func (a *App) game(w http.ResponseWriter, req *http.Request) {
 	templ.Handler(page).ServeHTTP(w, req)
 }
 
-func (a *App) selectMove(w http.ResponseWriter, req *http.Request) {
+func (a *App) selectMovePage(w http.ResponseWriter, req *http.Request) {
 	var token string
 	if c, err := req.Cookie("auth"); err == nil {
 		token = c.Value
@@ -355,7 +362,10 @@ func (a *App) selectMove(w http.ResponseWriter, req *http.Request) {
 
 	game, err := database.SelectGame(a.DB, gameId)
 	if err == nil {
-		board := engine.EmptyBoard()
+		board, err := database.SelectGameBoard(a.DB, gameId)
+		if err != nil {
+			log.Fatal(err)
+		}
 
 		whitePlayer, err := database.SelectPlayer(a.DB, game.WhitePlayerId)
 		if err != nil {
@@ -393,7 +403,7 @@ func generateRecoveryCode() (key string, hash string) {
 	return
 }
 
-func (a *App) recoveryCodes(w http.ResponseWriter, req *http.Request) {
+func (a *App) recoveryCodesPage(w http.ResponseWriter, req *http.Request) {
 	var token string
 	if c, err := req.Cookie("auth"); err == nil {
 		token = c.Value
@@ -458,16 +468,17 @@ func main() {
 
 	http.Handle("GET /static/", disableCacheInDevMode(http.StripPrefix("/static/", fs)))
 
-	http.HandleFunc("GET /", app.home)
-	http.HandleFunc("GET /game/{id}/{loc}", app.selectMove)
-	http.HandleFunc("GET /game/{id}", app.game)
-	http.HandleFunc("GET /recovery_codes", app.recoveryCodes)
+	http.HandleFunc("GET /", app.homePage)
+	http.HandleFunc("GET /game/{id}/{loc}", app.selectMovePage)
+	http.HandleFunc("GET /game/{id}", app.gamePage)
+	http.HandleFunc("GET /recovery_codes", app.recoveryCodesPage)
 
 	http.HandleFunc("POST /api/register", app.register)
 	http.HandleFunc("POST /api/log_in", app.logIn)
 	http.HandleFunc("POST /api/logout", app.logOut)
 	http.HandleFunc("POST /api/game", app.newGame)
 	http.HandleFunc("POST /api/join_game", app.joinGame)
+	http.HandleFunc("POST /api/move", app.move)
 
 	socketPath := os.Getenv("UNIX_SOCKET")
 	useSocket := socketPath != ""

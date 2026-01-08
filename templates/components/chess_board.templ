@@ -25,6 +25,10 @@ css borderSetup() {
     border-collapse: collapse;
     border-spacing: 0;
     text-align: center;
+    padding: 0;
+    margin: 0;
+    line-height: 0;
+    font-size: 0;
 }
 
 css sizeImage() {
@@ -34,6 +38,9 @@ css sizeImage() {
     max-height: 50px;
     min-width: 50px;
     min-height: 50px;
+    margin: 0;
+    padding: 0;
+    display: block;
 }
 
 css clickable() {
@@ -64,19 +71,26 @@ type square struct {
     Piece engine.Piece
 }
 
-templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMoveWhite bool, allowMoveBlack bool) {
+templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMoveWhite bool, allowMoveBlack bool, legalMoves []string) {
     {{
         var squares [8][8]square
+        var legalMovesMatrix [8][8]string
 
         for i := range 8 {
             for j := range 8 {
                 squares[i][j].IsEmpty = true
+                legalMovesMatrix[i][j] = ""
             }
         }
 
         for _, p := range board.Pieces {
             squares[p.Y][p.X].Piece = p
             squares[p.Y][p.X].IsEmpty = false
+        }
+
+        for _, m := range legalMoves {
+            x, y := engine.Coordinates(m)
+            legalMovesMatrix[y][x] = m
         }
 
         order := normalOrder
@@ -133,6 +147,7 @@ templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMov
                     {{ 
                         x, y := order(j-1, i-1)
                         square := squares[y][x]
+                        legalMove := legalMovesMatrix[y][x]
                         isClickable := false
                         if !square.IsEmpty && square.Piece.Color == engine.White && allowMoveWhite {
                             isClickable = true
@@ -150,6 +165,11 @@ templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMov
                         if !square.IsEmpty {
                             @piece(game, square, isClickable) 
                         }
+                        if legalMove != "" {
+                            <a>
+                                <img class={ sizeImage() } src="/static/legal_spot.svg"/>
+                            </a>
+                        }
                     </td>
                 }
             }
@@ -159,14 +179,25 @@ templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMov
     </table>
 }
 
-templ ChessBoardSpectate(game database.Game, board engine.Board) {
-    @chessBoard(game, board, false, false, false)
+templ ChessBoardSpectateWhite(game database.Game, board engine.Board) {
+    @chessBoard(game, board, false, false, false, []string{})
+}
+
+templ ChessBoardSpectateBlack(game database.Game, board engine.Board) {
+    @chessBoard(game, board, true, false, false, []string{})
 }
 
 templ ChessBoardWhite(game database.Game, board engine.Board) {
-    @chessBoard(game, board, false, true, false)
+    @chessBoard(game, board, false, true, false, []string{})
 }
 
 templ ChessBoardBlack(game database.Game, board engine.Board) {
-    @chessBoard(game, board, true, false, true)
+    @chessBoard(game, board, true, false, true, []string{})
+}
+templ ChessBoardSelectSpotWhite(game database.Game, board engine.Board, legalMoves []string) {
+    @chessBoard(game, board, false, true, false, legalMoves)
+}
+
+templ ChessBoardSelectSpotBlack(game database.Game, board engine.Board, legalMoves []string) {
+    @chessBoard(game, board, true, false, true, legalMoves)
 }

@@ -30,15 +30,32 @@ templ Game(playerId int64, game database.Game, whitePlayer database.Player, blac
 
 templ gameWhite(game database.Game, board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
 	<h2>Playing as white. Oponnent: {blackPlayer.Name}</h2>
-	@components.ChessBoardWhite(game, board)
+	if len(board.Moves) % 2 == 0 {
+		@components.ChessBoardWhite(game, board)
+		<h2>Your turn</h2>
+	} else {
+		@components.ChessBoardSpectateWhite(game, board)
+		<h2>{ blackPlayer.Name }'s turn</h2>
+	}
 }
 
 templ gameBlack(game database.Game, board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
 	<h2>Playing as black. Oponnent: {whitePlayer.Name}</h2>
-	@components.ChessBoardBlack(game, board)
+	if len(board.Moves) % 2 == 1 {
+		@components.ChessBoardBlack(game, board)
+		<h2>Your turn</h2>
+	} else {
+		@components.ChessBoardSpectateBlack(game, board)
+		<h2>{ whitePlayer.Name }'s turn</h2>
+	}
 }
 
 templ gameSpectate(game database.Game, board engine.Board, whitePlayer database.Player, blackPlayer database.Player) {
 	<h2>Spectating game. White player: {whitePlayer.Name}, Black player: {blackPlayer.Name}</h2>
-	@components.ChessBoardSpectate(game, board)
+	@components.ChessBoardSpectateWhite(game, board)
+	if len(board.Moves) % 2 == 0 {
+		<h2>{ whitePlayer.Name }'s turn</h2>
+	} else {
+		<h2>{ blackPlayer.Name }'s turn</h2>
+	}
 }
