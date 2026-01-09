@@ -47,6 +47,12 @@ css clickable() {
     cursor: pointer;
 }
 
+css submitMoveButton() {
+    all: unset;
+    display: inline-block;
+    cursor: pointer;
+}
+
 templ piece(game database.Game, square square, isClickable bool) {
     {{ file := engine.PieceFile(square.Piece) }}
     if isClickable {
@@ -71,7 +77,7 @@ type square struct {
     Piece engine.Piece
 }
 
-templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMoveWhite bool, allowMoveBlack bool, legalMoves []string) {
+templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMoveWhite bool, allowMoveBlack bool, loc string, legalMoves []string) {
     {{
         var squares [8][8]square
         var legalMovesMatrix [8][8]string
@@ -167,7 +173,14 @@ templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMov
                         }
                         if legalMove != "" {
                             <a>
-                                <img class={ sizeImage() } src="/static/legal_spot.svg"/>
+                                <form action="/api/move" method="POST">
+                                    <input type="hidden" name="gameId" value={game.Id}/>
+                                    <input type="hidden" name="from" value={loc}/>
+                                    <input type="hidden" name="to" value={legalMove}/>
+                                    <button type="submit" class={ submitMoveButton() }>
+                                        <img class={ sizeImage() } src="/static/legal_spot.svg"/>
+                                    </button>
+                                </form>
                             </a>
                         }
                     </td>
@@ -180,24 +193,24 @@ templ chessBoard(game database.Game, board engine.Board, reversed bool, allowMov
 }
 
 templ ChessBoardSpectateWhite(game database.Game, board engine.Board) {
-    @chessBoard(game, board, false, false, false, []string{})
+    @chessBoard(game, board, false, false, false, "", []string{})
 }
 
 templ ChessBoardSpectateBlack(game database.Game, board engine.Board) {
-    @chessBoard(game, board, true, false, false, []string{})
+    @chessBoard(game, board, true, false, false, "", []string{})
 }
 
 templ ChessBoardWhite(game database.Game, board engine.Board) {
-    @chessBoard(game, board, false, true, false, []string{})
+    @chessBoard(game, board, false, true, false, "", []string{})
 }
 
 templ ChessBoardBlack(game database.Game, board engine.Board) {
-    @chessBoard(game, board, true, false, true, []string{})
+    @chessBoard(game, board, true, false, true, "", []string{})
 }
-templ ChessBoardSelectSpotWhite(game database.Game, board engine.Board, legalMoves []string) {
-    @chessBoard(game, board, false, true, false, legalMoves)
+templ ChessBoardSelectSpotWhite(game database.Game, board engine.Board, loc string, legalMoves []string) {
+    @chessBoard(game, board, false, true, false, loc, legalMoves)
 }
 
-templ ChessBoardSelectSpotBlack(game database.Game, board engine.Board, legalMoves []string) {
-    @chessBoard(game, board, true, false, true, legalMoves)
+templ ChessBoardSelectSpotBlack(game database.Game, board engine.Board, loc string, legalMoves []string) {
+    @chessBoard(game, board, true, false, true, loc, legalMoves)
 }

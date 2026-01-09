@@ -135,12 +135,12 @@ func getLegalMovesWhite(board Board, piece Piece) []string {
 func getLegalMovesBlackPawn(board Board, piece Piece) []string {
 	if piece.Y == 6 {
 		return []string{
-			CoordinateString(piece.X, piece.Y+1),
-			CoordinateString(piece.X, piece.Y+2),
+			CoordinateString(piece.X, piece.Y-1),
+			CoordinateString(piece.X, piece.Y-2),
 		}
 	} else if piece.Y > 0 {
 		return []string{
-			CoordinateString(piece.X, piece.Y+1),
+			CoordinateString(piece.X, piece.Y-1),
 		}
 	}
 	return []string{}

@@ -6,7 +6,7 @@ import "strconv"
 import "github.com/MateuszPietrzak/cheesse/templates/components"
 
 
-templ SelectMove(playerId int64, game database.Game, whitePlayer database.Player, blackPlayer database.Player, board engine.Board, legalMoves []string) {
+templ SelectMove(playerId int64, game database.Game, whitePlayer database.Player, blackPlayer database.Player, board engine.Board, loc string, legalMoves []string) {
 	<!DOCTYPE html>
 	<html>
 		<head>
@@ -19,9 +19,9 @@ templ SelectMove(playerId int64, game database.Game, whitePlayer database.Player
                 <h2>Choose a move { game.Id }</h2>
                 switch playerId {
                 case game.WhitePlayerId:
-                    @components.ChessBoardSelectSpotWhite(game, board, legalMoves)
+                    @components.ChessBoardSelectSpotWhite(game, board, loc, legalMoves)
                 case game.BlackPlayerId:
-                    @components.ChessBoardSelectSpotBlack(game, board, legalMoves)
+                    @components.ChessBoardSelectSpotBlack(game, board, loc, legalMoves)
                 default:
                     @components.ChessBoardSpectateWhite(game, board)
                 }

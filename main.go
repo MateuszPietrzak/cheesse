@@ -238,7 +238,68 @@ func (a *App) joinGame(w http.ResponseWriter, req *http.Request) {
 }
 
 func (a *App) move(w http.ResponseWriter, req *http.Request) {
+	if err := req.ParseForm(); err != nil {
+		http.Error(w, "bad request", 400)
+		return
+	}
 
+	gameId, err := strconv.ParseInt(req.FormValue("gameId"), 10, 64)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+	from := req.FormValue("from")
+	to := req.FormValue("to")
+
+	game, err := database.SelectGame(a.DB, gameId)
+	if err != nil {
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+		return
+	}
+
+	var token string
+	if c, err := req.Cookie("auth"); err == nil {
+		token = c.Value
+	}
+
+	if len(token) == 0 {
+		gamePath := fmt.Sprintf("/game/%d", gameId)
+		http.Redirect(w, req, gamePath, http.StatusSeeOther)
+		return
+	}
+
+	claims, err := a.getClaims(token)
+	if err != nil {
+		gamePath := fmt.Sprintf("/game/%d", gameId)
+		http.Redirect(w, req, gamePath, http.StatusSeeOther)
+		return
+	}
+
+	if game.MovesCount%2 == 0 && claims.Id != game.WhitePlayerId {
+		gamePath := fmt.Sprintf("/game/%d", gameId)
+		http.Redirect(w, req, gamePath, http.StatusSeeOther)
+		return
+	}
+
+	if game.MovesCount%2 == 1 && claims.Id != game.BlackPlayerId {
+		gamePath := fmt.Sprintf("/game/%d", gameId)
+		http.Redirect(w, req, gamePath, http.StatusSeeOther)
+		return
+	}
+
+	// TODO actual move code
+	move := from + to
+
+	err = database.InsertMove(a.DB, game, move)
+	fmt.Println("Inserted a move ", move)
+	if err != nil {
+		gamePath := fmt.Sprintf("/game/%d", gameId)
+		http.Redirect(w, req, gamePath, http.StatusSeeOther)
+		return
+	}
+
+	gamePath := fmt.Sprintf("/game/%d", gameId)
+	http.Redirect(w, req, gamePath, http.StatusSeeOther)
 }
 
 func (a *App) homePage(w http.ResponseWriter, req *http.Request) {
@@ -381,7 +442,7 @@ func (a *App) selectMovePage(w http.ResponseWriter, req *http.Request) {
 		piece := engine.GetPieceByLocationCode(board, loc)
 		legalMoves := engine.GetLegalMoves(board, piece)
 
-		page := pages.SelectMove(claims.Id, game, whitePlayer, blackPlayer, board, legalMoves)
+		page := pages.SelectMove(claims.Id, game, whitePlayer, blackPlayer, board, loc, legalMoves)
 		templ.Handler(page).ServeHTTP(w, req)
 		return
 	} else if err != sql.ErrNoRows {
